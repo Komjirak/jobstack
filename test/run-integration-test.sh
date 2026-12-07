@@ -36,7 +36,7 @@ echo ""
 echo "## 0. 린트 게이트"
 echo ""
 
-for lint in test-preambles.sh test-command-style.sh test-no-home-paths.sh lint-conventions.sh run-golden.sh test-fetch-diag.mjs test-wanted-verify.mjs test-is-fetch-adapter.mjs test-is-fetch-ssrf.mjs; do
+for lint in test-preambles.sh test-command-style.sh test-no-home-paths.sh lint-conventions.sh run-golden.sh test-fetch-diag.mjs test-wanted-verify.mjs test-is-fetch-adapter.mjs test-is-fetch-ssrf.mjs test-sources.mjs; do
   if [ ! -x "$SCRIPT_DIR/$lint" ]; then
     log_test "FAIL" "린트: $lint" "스크립트 없음 또는 실행 권한 없음"
     continue
@@ -62,11 +62,11 @@ else
   log_test "FAIL" "심링크 생성 (auto)" "심링크 없음"
 fi
 
-SKILL_COUNT=$(ls -d "$HOME/.claude/commands"/{auto,strategy,resume,cover-letter,company-research,mock-interview,review,tracker,retro,portfolio,job-search,ncs,salary,experience-bank,career-history,scout-profile} 2>/dev/null | wc -l | tr -d ' ')
-if [ "$SKILL_COUNT" -eq 16 ]; then
-  log_test "PASS" "전체 16개 스킬 설치"
+SKILL_COUNT=$(ls -d "$HOME/.claude/commands"/{auto,strategy,resume,cover-letter,company-research,mock-interview,review,tracker,retro,portfolio,job-search,ncs,salary,experience-bank,career-history,scout-profile,apply} 2>/dev/null | wc -l | tr -d ' ')
+if [ "$SKILL_COUNT" -eq 17 ]; then
+  log_test "PASS" "전체 17개 스킬 설치"
 else
-  log_test "FAIL" "전체 16개 스킬 설치" "설치된 수: $SKILL_COUNT"
+  log_test "FAIL" "전체 17개 스킬 설치" "설치된 수: $SKILL_COUNT"
 fi
 
 # 언더스코어 alias — README/스킬 본문이 안내하는 언더스코어 명령이 실제로 설치됐는지
@@ -128,7 +128,7 @@ echo "## 2. 프리앰블 테스트"
 echo ""
 
 # 각 스킬의 프리앰블 bash 블록 실행
-for skill_dir in "$PROJECT_DIR"/{auto,strategy,resume,cover-letter,company-research,mock-interview,review,tracker,retro,portfolio,job-search,ncs,salary,experience-bank,career-history,scout-profile}; do
+for skill_dir in "$PROJECT_DIR"/{auto,strategy,resume,cover-letter,company-research,mock-interview,review,tracker,retro,portfolio,job-search,ncs,salary,experience-bank,career-history,scout-profile,apply}; do
   skill_name=$(basename "$skill_dir")
   SKILL_FILE="$skill_dir/SKILL.md"
   if [ ! -f "$SKILL_FILE" ]; then

@@ -1,10 +1,11 @@
 ---
 name: job-search
 preamble-tier: 2
-version: 0.5.0
+version: 0.6.0
 description: |
-  채용정보 탐색 스킬. 사람인/잡코리아/원티드 채용공고 검색, 수시·공채 캘린더.
-  "채용공고", "개발자 채용", "지금 뜨는 공고" 등의 요청 시 활용.
+  채용정보 탐색 스킬. 고용24·원티드·사람인·잡코리아·점핏과 네이버·카카오·라인·쿠팡·배민·토스·당근 등
+  주요 기업 채용페이지를 한 번에 검색하고, 새로 뜬 공고를 모니터링합니다. 수시·공채 캘린더 포함.
+  "채용공고", "개발자 채용", "지금 뜨는 공고", "네이버 채용 뜨면 알려줘" 등의 요청 시 활용.
 allowed-tools:
   - Bash
   - Read
@@ -70,6 +71,14 @@ if [ -f "$_JS_BROWSER_SCRIPT" ]; then
 fi
 echo "BROWSER_SCRAPER_AVAILABLE=$BROWSER_SCRAPER_AVAILABLE"
 
+# 다채널 수집기 (브라우저 없이도 고용24·기업 채용페이지 채널은 동작)
+_JS_COLLECTOR="${_JS_BIN:-}/collect-jobs.mjs"
+if [ -f "$_JS_COLLECTOR" ]; then
+  echo "COLLECTOR=$_JS_COLLECTOR"
+else
+  echo "COLLECTOR=unavailable"
+fi
+
 # 크롤러 0건 수집 진단 로그 — fetch-jobs.mjs가 차단(challenge)/결과없음(empty_result)을
 # 이 파일에 append 한다. stdout JSON(공고 결과)에는 영향 없으므로 호출 시 2>/dev/null 유지 가능.
 mkdir -p "$_JS_STATE/analytics" 2>/dev/null || true
@@ -120,7 +129,7 @@ echo "{\"skill\":\"job-search\",\"ts\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"pid\
 
 ### Phase 1: 타겟 직무/산업 확인
 
-프로필이 존재하면(`PROFILE_EXISTS=true`) 프로필에서 희망 직무, 기술스택, 경력 수준을 확인합니다.
+프로필이 존재하면(`PROFILE_EXISTS=true`) 프로필 전체를 Read로 읽어 희망 직무, 검색 키워드(`target.role_keywords`), 경력 수준, 희망 지역, 지원 제외 조건(`dealbreakers`)을 확인합니다. 프로필 형식은 `${CLAUDE_SKILL_DIR}/../docs/profile-schema.md`를 따르며, `schema_version`이 없는 구버전은 그 문서의 "v1 읽기 규칙"으로 해석합니다.
 
 프로필이 없거나 정보가 부족하면 AskUserQuestion으로 확인:
 - 희망 직무 (예: 프로덕트 매니저(PM), 서비스 기획, PO, 프로덕트 오너, 사업기획/전략기획, 그로스, 데이터 분석, 백엔드/프론트엔드 개발자)
@@ -218,7 +227,88 @@ echo "{\"skill\":\"job-search\",\"ts\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"pid\
 > 사용자가 "마감 여부 확인해줘"라고 재확인을 요청한 경우에도 동일합니다 — verify 결과만 신뢰하고 HTML 열람으로 판정하지 않습니다.
 > **ID 범위 검증**: API 목록/검색 결과에 없는 ID는 훈련 데이터 출처이므로 절대 포함 금지.
 
-**플랫폼별 접근 방법 (v0.4.0 실제 테스트 검증):**
+#### 0단계 (기본 경로): 다채널 수집기 — collect-jobs.mjs
+
+프리앰블이 `COLLECTOR=<경로>`를 출력했으면 **이 명령 하나로 전 채널을 조회**합니다. 채널별 결과를 표준 공고 형식(`${CLAUDE_SKILL_DIR}/../docs/posting-schema.md`)으로 맞추고, 마감 지난 공고 제외(KST)·채널 간 중복 제거·마감 임박순 정렬까지 끝낸 JSON을 돌려줍니다.
+
+```bash
+node "$_JS_COLLECTOR" search --keywords "프로덕트 매니저,Product Manager,PM,PO" \
+  --sources all --career experienced --location seoul --limit 20
+```
+
+| 옵션 | 값 |
+|---|---|
+| `--keywords` | 쉼표로 여러 개. **한/영 직함 변형을 함께** 넣습니다 — 기업 채용페이지는 "Product Owner" 같은 영문 직함이 많아 한글만 넣으면 누락됩니다. 영문 3자 이하 약어(PM·PO·QA)는 단어 경계로만 매칭됩니다. |
+| `--sources` | `all`(기본) / `portals` / `companies` / `light`(브라우저 불필요 채널만) / 채널명 나열(`kakao,naver,work24`) |
+| `--career` | `entry` / `experienced` / 생략 |
+| `--location` | `seoul` `gyeonggi` `busan` `incheon` `daejeon` `daegu` `gwangju` `remote` / 생략. 여러 지역은 쉼표로 잇습니다(`seoul,gyeonggi`). |
+| `--with-body` | 본문이 있는 채널의 JD를 함께 출력합니다. 양이 많으므로 `--out <파일>`과 같이 씁니다. |
+| `--limit` | 채널당 최대 건수 (기본 20) |
+| `--loose` | 제목·태그 키워드 필터를 끕니다(결과가 너무 적을 때만) |
+
+**채널 구성:**
+
+| 채널 | `--sources` 이름 | 방식 | 본문(JD) 조회 |
+|---|---|---|---|
+| 고용24 (원티드·사람인·잡코리아·인크루트 제휴 공고 포함) | `work24` | 공공 통합검색 | 고용24 자체 공고만 전문, 제휴 공고는 요약 |
+| 원티드 | `wanted` | 브라우저 수집 + detail 전수 검증 | ✅ |
+| 사람인 · 잡코리아 · 점핏 | `saramin` `jobkorea` `jumpit` | 브라우저 수집 | 목록만 |
+| 네이버 (계열 법인 포함) | `naver` | 채용페이지 | ✅ |
+| 카카오 (공동체 포함) | `kakao` | 채용페이지 | ✅ |
+| 라인 (한국 근무지) | `line` | 채용페이지 | ✅ |
+| 우아한형제들 (배달의민족) | `woowahan` | 채용페이지 | ✅ |
+| 토스 (계열사 포함) | `toss` | 채용페이지 | ✅ |
+| 당근 | `greenhouse` | 채용페이지 | ✅ |
+| 잡플래닛 · 쿠팡 | (수집기 미지원) | 아래 "수집기 미지원 채널" 참조 | — |
+
+**출력 읽는 법:**
+- `sources.<채널>.status`가 `ok`가 아닌 채널은 이번 결과에 없습니다. 원인을 설명하지 말고 캘린더 하단에 "이번 검색에 포함되지 않은 채널: 사람인, 잡코리아" 한 줄만 알립니다(브라우저 채널은 `BROWSER_SCRAPER_AVAILABLE=false`면 `skipped`).
+- `deadline_type`: `date`(마감일 있음) / `always`(상시채용) / `until_filled`(채용 시 마감) / `unknown`(마감일 미확인 — 사용자에게 직접 확인 권고).
+- `via`: 고용24가 다른 포털 공고를 전달한 경우 원 출처. `also_on`: 중복으로 합쳐진 다른 채널.
+- `has_body: false`인 공고는 Phase 4에서 점수를 매기기 전에 본문을 확보합니다:
+
+```bash
+node "$_JS_COLLECTOR" jd "<공고 URL>" ["<공고 URL>"...]
+```
+
+`status: ok`면 `posting.body`가 공고 본문입니다. `unsupported`(사람인·잡코리아·점핏 등)는 WebFetch로 열고, `closed_or_missing`은 마감으로 처리합니다. `no_body`는 페이지에 조건표만 있고 자격요건이 없다는 뜻입니다(고용24가 전달한 제휴 공고에서 흔함) — `"회사명 공고제목"`으로 원 공고를 찾아 읽습니다.
+
+> **경력 필터의 한계**: `--career entry`는 경력 조건이 명시된 공고만 걸러 냅니다. 목록에 경력 표기가 없고 본문도 받지 못한 공고(`career: unknown`)는 통과하므로, 본문을 확보한 뒤 요구 연차를 다시 확인합니다.
+
+수집기가 종료 코드 2(전 채널 실패)이거나 `COLLECTOR=unavailable`이면 아래 1~5단계의 플랫폼별 경로로 진행합니다. 수집기가 정상 동작했으면 1~4단계를 다시 실행할 필요가 없습니다.
+
+#### 모니터링 모드 — 새로 뜬 공고만 보기
+
+"네이버·카카오 채용 뜨면 알려줘", "지난번 이후 새 공고 있어?" 같은 요청에는 `watch`를 씁니다. 지난 실행 때 본 공고를 `$_JS_STATE/job-cache/seen.json`에 기억해 두고, **그 이후 처음 나타난 공고만** 돌려줍니다.
+
+```bash
+# 관심 기업 채용페이지 전체에서 새 공고
+node "$_JS_COLLECTOR" watch --sources naver,kakao,line,woowahan,toss,greenhouse --keywords "PM,Product Manager,PO"
+# 포털까지 포함
+node "$_JS_COLLECTOR" watch --sources all --keywords "프로덕트 매니저,PM" --location seoul
+```
+
+- 대상 기업은 프로필의 `target.watch_companies`(`${CLAUDE_SKILL_DIR}/../docs/profile-schema.md`)를 우선 쓰고, 없으면 AskUserQuestion으로 고르게 한 뒤 프로필에 저장합니다.
+- `first_run: true`(첫 실행)이면 현재 열려 있는 공고 전부가 새 공고로 나옵니다. "오늘부터 기준점을 잡았고, 다음 확인부터 새로 뜬 것만 알려 드립니다"라고 안내합니다.
+- 키워드 없이는 기업 채널만 조회할 수 있습니다(포털은 키워드 필수).
+- Greenhouse를 쓰는 다른 관심 기업은 환경변수로 보드를 추가하면 `greenhouse` 채널에 함께 잡힙니다: `JOBSTACK_GREENHOUSE_BOARDS="보드토큰:회사명,..."`.
+- 정기 확인을 원하면 같은 명령을 주기적으로 실행하도록 안내합니다(CLI에서는 `/loop`나 OS 스케줄러). 스킬이 스스로 예약 작업을 만들지는 않습니다.
+
+#### 수집기 미지원 채널 — 잡플래닛 · 쿠팡 · 그 외 기업 채용페이지
+
+이 채널들은 자동 조회를 막고 있어 수집기에 넣지 않았습니다. WebSearch로 찾고, **페이지를 WebFetch로 실제로 연 공고만** 결과에 넣습니다.
+
+```
+site:jobplanet.co.kr/job "{직무}"
+site:coupang.jobs "{직무}"
+"{기업명}" 채용 "{직무}"
+```
+
+- 페이지를 열어 마감 문구가 없고 해당 직무 공고임을 확인한 것만 포함합니다. 열지 못한 링크는 "⚠️ 모집 여부 원문 직접 확인 필요" 라벨을 붙여 따로 묶습니다.
+- 사용자가 잡플래닛·쿠팡 공고 URL이나 본문을 직접 붙여 주면 '진입 분기'대로 Phase 3부터 진행합니다.
+- 아래 5단계의 WebSearch 하드게이트(원티드 링크 verify 등)가 동일하게 적용됩니다.
+
+**플랫폼별 접근 방법 (수집기를 쓸 수 없을 때의 개별 경로, v0.4.0 실제 테스트 검증):**
 
 | 플랫폼 | 방법 | 마감일 포함 | 비고 |
 |--------|------|------------|------|
@@ -226,7 +316,6 @@ echo "{\"skill\":\"job-search\",\"ts\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"pid\
 | 잡코리아 | ✅ Playwright (Tailwind 개편 대응) | ✅ MM/DD 마감일 | 대기업/공기업 공채 |
 | 사람인 | ✅ Playwright (스텔스 모드) | ✅ 날짜 파싱 | 봇 감지 우회 적용 |
 | 점핏 | ✅ Playwright | ✅ D-N 잔여일 | IT 직군 특화 |
-| 프로그래머스 | ❌ 접속 차단 | - | 제외 |
 
 #### 수집 파이프라인 — job-cache (TTL 2일)
 
@@ -398,6 +487,7 @@ site:jobkorea.co.kr "{직무}" 채용
 Phase 2 검색이 끝나면 `detected` 이벤트 1줄을 `$_JS_STATE/analytics/skill-usage.jsonl`에 append합니다. `docs/telemetry-events.md` 규격의 메타 필드만 씁니다 — 검색값(직무·경력·지역)·수집건수·캐시 여부 같은 사용자 값이나 미정의 필드는 기록하지 않습니다(PII 금지·규격 이원화 방지). 검색 완료는 `mode:"search"`로만 구분합니다. (프리앰블 append 관례와 동일 — 실패해도 스킬 동작에 영향이 없어야 합니다.)
 
 ```bash
+_JS_STATE="${JOBSTACK_STATE_DIR:-$HOME/.jobstack}"  # Bash 호출마다 셸이 새로 뜨므로 다시 정의
 echo '{"skill":"job-search","ts":"'$(date -u +%Y-%m-%dT%H:%M:%SZ)'","pid":'$$',"event":"detected","phase":"phase-2","mode":"search"}' \
   >> "$_JS_STATE/analytics/skill-usage.jsonl" 2>/dev/null || true
 ```
@@ -430,12 +520,16 @@ echo '{"skill":"job-search","ts":"'$(date -u +%Y-%m-%dT%H:%M:%SZ)'","pid":'$$',"
 
 사용자 프로필 대비 각 공고의 매칭도를 산출합니다.
 
-**매칭 기준:**
-- 필수 기술 일치율 (가중치 40%)
-- 우대 기술 일치율 (가중치 20%)
+채점 기준의 단일 소스는 `${CLAUDE_SKILL_DIR}/../docs/matching-rubric.md`입니다. 채점 전에 Read로 읽고 그대로 따릅니다 — 개발 직군의 "기술"뿐 아니라 PM·기획·사업 직군의 요건도 같은 방식으로 셉니다.
+
+**매칭 기준 (요약):**
+- 필수 요건 충족 (가중치 40%) — 자격요건 항목 중 프로필·경험 카드로 근거를 댈 수 있는 항목 비율
+- 우대 요건 충족 (가중치 20%)
 - 경력 수준 적합도 (가중치 20%)
 - 산업/기업 유형 선호도 (가중치 10%)
-- 지역 선호도 (가중치 10%)
+- 근무 조건(지역·연봉) (가중치 10%)
+
+프로필에 `dealbreakers`(지원 제외 조건)가 있으면 충돌하는 공고는 점수 없이 '제외'로 분류하고 충돌 문장을 인용합니다. 충족으로 센 요건에는 근거(프로필 필드·경험 카드 id)를 함께 적습니다.
 
 > **스코어 결정성 규칙(#122)**: 각 항목은 **관측 가능한 개수 기반 확정 매핑**으로 산출해 세션·턴마다 점수가 요동치지 않게 합니다. 예: 필수 기술 5개 중 4개 일치 → 40×(4/5)=32점. `마감일 미확인`·`매칭 미상`·`(출처 미확보)`는 점수 계산에서 제외하고 별도 **'근거 부족'** 배지로 표기합니다. 같은 (공고·프로필) 입력이면 같은 점수가 나와야 합니다. (동일 입력 해시 캐싱은 후속 과제.)
 
@@ -516,6 +610,7 @@ echo '{"skill":"job-search","ts":"'$(date -u +%Y-%m-%dT%H:%M:%SZ)'","pid":'$$',"
 
 ### 다음 스킬 추천
 
+- 공고 찾기부터 맞춤 이력서까지 한 번에 → `/apply`
 - 관심 공고 확정 → `/company_research` (해당 기업 분석)
 - 관심 공고 확정 → `/resume` (해당 공고 맞춤 이력서)
 - 관심 공고 확정 → `/cover_letter` — 이 공고의 키워드·자소서 문항은 `$_JS_STATE/job-cache/`에 북마크로 저장되어 있어 `/cover_letter` 실행 시 활용 가능

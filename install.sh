@@ -33,7 +33,7 @@ echo "  → $STATE_DIR"
 echo "[2/3] 스킬 설치..."
 mkdir -p "$SKILLS_DIR"
 
-SKILL_DIRS=(auto strategy company-research resume cover-letter portfolio mock-interview job-search ncs salary tracker review retro experience-bank career-history scout-profile)
+SKILL_DIRS=(auto strategy company-research resume cover-letter portfolio mock-interview job-search ncs salary tracker review retro experience-bank career-history scout-profile apply)
 
 for skill in "${SKILL_DIRS[@]}"; do
   skill_path="$SCRIPT_DIR/$skill"
@@ -111,6 +111,8 @@ echo "  Claude Code에서 /auto 를 입력하면 자동으로 시작됩니다."
 echo ""
 echo "주요 스킬:"
 echo "  /auto              — 파일 자동 감지 + 단계별 가이드"
+echo "  /apply             — 나 분석 → 공고 발굴 → 맞춤 이력서 파이프라인"
+echo "  /job-search        — 다채널 채용공고 탐색·모니터링"
 echo "  /strategy          — 취업전략 수립"
 echo "  /company-research  — 기업분석"
 echo "  /resume            — 이력서 작성/첨삭"
