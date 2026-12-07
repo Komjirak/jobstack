@@ -95,14 +95,17 @@ echo "{\"skill\":\"strategy\",\"ts\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"pid\":
 
 각 답변을 받은 후 프로필을 `$_JS_STATE/profiles/default.yaml`에 저장합니다.
 
-**YAML 프로필 형식:**
+프로필의 단일 계약은 `${CLAUDE_SKILL_DIR}/../docs/profile-schema.md`(v2)입니다. 저장 전에 Read로 읽고 그 형식으로 씁니다 — 기존 파일이 있으면 덮어쓰지 않고 이번에 확인된 필드만 병합합니다. 아래는 최소 예시입니다.
+
+**YAML 프로필 형식 (요약 예시):**
 ```yaml
+schema_version: 2
 name: 홍길동
 career_track: new  # new | semi_experienced | experienced
 education:
-  school: OO대학교
-  major: 컴퓨터공학
-  graduation: 2025-02
+  - school: OO대학교
+    major: 컴퓨터공학
+    graduation: 2025-02
 experience:
   - company: XX기업
     role: 백엔드 개발 인턴
@@ -115,8 +118,13 @@ language:
   - TOEIC 850
 target:
   roles: [백엔드 개발자]
+  role_keywords:            # 공고 검색 키워드 (한/영 표기 변형)
+    ko: [백엔드 개발자, 서버 개발자]
+    en: [Backend Engineer, Server Developer]
   industries: [IT/테크]
+  locations: [seoul]
   timeline: 2026년 상반기
+dealbreakers: []            # 지원 제외 조건
 strengths:
   - 문제 해결 능력
 updated_at: 2026-03-29

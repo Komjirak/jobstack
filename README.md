@@ -91,7 +91,7 @@ graph LR
 ## 설치
 
 ```bash
-git clone https://github.com/thesun4sky/jobstack.git
+git clone https://github.com/Komjirak/jobstack.git
 cd jobstack
 ./install.sh
 ```
@@ -117,6 +117,54 @@ jobstack-view 기업분석-삼성전자.md  # 스타일링된 HTML로 변환
 
 ---
 
+## 지원 파이프라인 — `/apply`
+
+"나한테 맞는 공고 찾아서 이력서까지 써줘" 한 마디로 세 단계를 이어서 진행합니다. 단계마다 서브에이전트가 병렬로 일하고, 단계 사이에는 반드시 사용자 확인을 거칩니다.
+
+```mermaid
+flowchart LR
+    subgraph S1["1단계 · 나 분석"]
+      A1[사실 추출] & A2[경험 카드] & A3[시장 조사]
+    end
+    subgraph S2["2단계 · 공고 발굴"]
+      B1[다채널 수집기] & B2[웹 검색 채널] --> B3["매처 ×N<br/>본문 확보 · 근거 채점"]
+    end
+    subgraph S3["3단계 · 맞춤 이력서"]
+      C1[테일러<br/>공고별 작성] --> C2[검수<br/>사실 대조]
+    end
+    S1 -->|"확인 ① 프로필·검색 계획"| S2 -->|"확인 ② 공고 선택"| S3 -->|"확인 ③ 최종본"| Out([.docx])
+```
+
+- **사실만 씁니다.** 이력서의 모든 문장은 프로필·경험 카드의 근거와 짝지어지고(`claims.yaml`), 작성자와 분리된 검수 에이전트가 문장 단위로 대조합니다. 근거 없는 문장은 빠지거나 `[확인 필요]`로 남습니다.
+- **점수에는 근거가 붙습니다.** 공고 본문을 확보한 경우에만 채점하고, 충족으로 센 요건마다 근거(프로필 필드·경험 카드)를 인용합니다 — `docs/matching-rubric.md`.
+- 산출물은 `~/.jobstack/pipeline/<실행 시각>/`에 단계별 파일로 남습니다.
+
+## 채용 채널
+
+`bin/collect-jobs.mjs` 하나로 아래 채널을 한 번에 조회해 같은 형식(`docs/posting-schema.md`)으로 맞추고, 마감 지난 공고 제외·중복 제거까지 끝냅니다.
+
+| 구분 | 채널 | 비고 |
+|------|------|------|
+| 공공 통합검색 | 고용24 | 원티드·사람인·잡코리아·인크루트 제휴 공고까지 마감일과 함께 조회. 브라우저 불필요 |
+| 채용 포털 | 원티드, 사람인, 잡코리아, 점핏 | Playwright 필요 (`bin/`에서 `npm install`) |
+| 기업 채용페이지 | 네이버, 카카오, 라인, 우아한형제들(배민), 토스, 당근 | 계열사 포함. 본문(JD)까지 조회. 브라우저 불필요 |
+| 웹 검색 경유 | 잡플래닛, 쿠팡, 그 외 기업 | 자동 조회를 막는 사이트 — 검색으로 찾고 페이지를 실제로 연 공고만 포함 |
+
+```bash
+# 검색 — 한/영 직함 변형을 함께 넣습니다
+node bin/collect-jobs.mjs search --keywords "프로덕트 매니저,Product Manager,PM,PO" --location seoul
+
+# 모니터링 — 지난 실행 이후 새로 뜬 공고만
+node bin/collect-jobs.mjs watch --sources naver,kakao,toss --keywords "PM,Product Owner"
+
+# 공고 본문(JD) 확보
+node bin/collect-jobs.mjs jd "https://careers.kakao.com/jobs/P-14402"
+```
+
+Greenhouse 채용 보드를 쓰는 다른 기업은 `JOBSTACK_GREENHOUSE_BOARDS="보드토큰:회사명"`으로 추가할 수 있습니다. 새 채널 어댑터 작성법은 `docs/posting-schema.md` 참고.
+
+---
+
 ## 스킬 목록
 
 | 스킬 | 설명 | Tier |
@@ -125,7 +173,7 @@ jobstack-view 기업분석-삼성전자.md  # 스타일링된 HTML로 변환
 | `/strategy` | 역량 진단 + 취업전략 + 로드맵 생성 | 1 |
 | `tracker/` (CLI 전용) | 지원 현황 추적 + 일정 관리 — 봇에서는 네이티브 `/track`·`/myapps` | 1 |
 | `/company_research` | 7가지 키워드 소스 기업분석 + 적합도 스코어링 | 2 |
-| `/job_search` | 사람인/잡코리아/원티드 채용공고 탐색 | 2 |
+| `/job_search` | 고용24·포털·주요 기업 채용페이지 통합 탐색 + 새 공고 모니터링 | 2 |
 | `ncs/` (CLI 전용) | NCS 역량 매핑 + 경험→역량 변환 — 봇에서는 `/cover_letter`의 공기업 NCS 보강 | 2 |
 | `/salary` | 연봉 벤치마크 + 협상 전략 | 2 |
 | `/portfolio` | 포트폴리오 최적화 + 임팩트 표현 (GitHub 레포·README) | 2 |
@@ -137,6 +185,7 @@ jobstack-view 기업분석-삼성전자.md  # 스타일링된 HTML로 변환
 | `/scout_profile` | 링크드인/원티드/리멤버 프로필 첨삭 | 3 |
 | `/mock_interview` | 모의면접 7가지 모드 (인성/PT/토론/AI역량검사/기술/임원/컬처핏) | 4 |
 | `/review` | 이력서↔자소서↔포트폴리오↔프로필 통합 점검 | 4 |
+| `/apply` | 멀티에이전트 지원 파이프라인 (나 분석 → 공고 발굴 → 맞춤 이력서 + 검수) | 4 |
 
 > 명령 표기는 Telegram 봇 노출 기준(언더스코어)입니다. 스킬 디렉토리명은 하이픈을
 > 유지합니다 (예: `company-research/`, `cover-letter/`, `mock-interview/`, `job-search/`).
