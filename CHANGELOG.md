@@ -24,6 +24,14 @@
 - `strategy`·`auto` — 프로필을 v2 스키마로 병합 저장, `/apply` 라우팅 추가
 - README 설치 주소를 이 저장소로 정정
 
+### Fixed (파이프라인 리허설 반영)
+- 수집기: 여러 지역을 한 번에(`--location seoul,gyeonggi`), 본문의 "N년 이상"으로 경력 조건 보완,
+  카카오 공동체 공고 ID(`S-…`) 본문 조회, 네이버·카카오 전량 조회 후 제목 필터, 조건표뿐인 고용24 상세는 `no_body`,
+  태그의 `undefined` 제거, 이력 없는 `search`의 `is_new`는 null
+- apply: 추천할 공고가 없을 때의 안내, 이력서 작성 전 경험 보강 질문(3-0), 검수자에게 테일러와 같은 근거·키워드 제공,
+  placeholder가 남았을 때의 마무리, 묶음 선정 기준, slug·북마크 형식·카드 저장 기준 명시
+- 채점 기준: 경력 수준 표, 태도·연수 요건은 요건 수에서 제외, 지원 제외 조건의 `확인 필요` 분류
+
 ### Removed
 - 끝난 작업의 계획·검토 문서(`docs/plans/`, `claudedocs/`), 클래스 홍보문(`docs/class-listing-final.*`),
   옛 E2E 산출물(`docs/E2E-TEST-REPORT.md`, `docs/e2e-output/`)

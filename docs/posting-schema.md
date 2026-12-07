@@ -16,7 +16,7 @@
 | `deadline` | string\|null | `YYYY-MM-DD` (KST). `deadline_type`이 `date`일 때만 값이 있다 |
 | `deadline_type` | string | `date` / `always`(상시채용) / `until_filled`(채용 시 마감) / `unknown`(미확인) |
 | `career` | string | `entry` / `experienced` / `any`(신입·경력 모두) / `unknown` |
-| `career_min`, `career_max` | int\|null | 요구 경력 연수 (채널이 제공할 때만) |
+| `career_min`, `career_max` | int\|null | 요구 경력 연수. 채널이 주지 않으면 본문의 "N년 이상" 표기에서 하한을 읽는다 |
 | `location` | string\|null | 근무지 원문 |
 | `employment_type` | string\|null | 고용 형태 원문 |
 | `posted_at` | string\|null | 게시일 `YYYY-MM-DD` |
@@ -24,7 +24,7 @@
 | `body` | string\|null | 공고 본문(JD) 평문. 검색 출력에서는 생략되고 `has_body`만 표시 (`--with-body`로 포함) |
 | `dedupe_key` | string | 회사명·제목 정규화 키 — 채널 간 중복 판정용 |
 | `also_on` | string[] | 중복으로 합쳐진 다른 채널의 `id` |
-| `is_new` | bool\|null | 지난 `watch` 실행 이후 처음 본 공고인지 |
+| `is_new` | bool\|null | 지난 `watch` 실행 이후 처음 본 공고인지. 열람 이력이 없는 `search`에서는 null |
 | `fetched_at` | string | 수집 시각 (UTC ISO 8601) |
 
 ## 규칙
@@ -41,7 +41,7 @@
   "generated_at": "2026-12-07T03:00:00.000Z",
   "today_kst": "2026-12-07",
   "mode": "search",
-  "query": { "keywords": ["PM"], "career": null, "location": "seoul", "sources": ["work24", "kakao"], "limit_per_source": 20 },
+  "query": { "keywords": ["PM"], "career": null, "locations": ["seoul", "gyeonggi"], "sources": ["work24", "kakao"], "limit_per_source": 20 },
   "sources": {
     "work24": { "status": "ok", "fetched": 186, "count": 8 },
     "saramin": { "status": "skipped", "count": 0, "error": "Playwright 미설치 — …" }

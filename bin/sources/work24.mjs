@@ -106,11 +106,14 @@ export async function detail(url, { now = new Date(), ...opts } = {}) {
   const m = url.match(/wantedAuthNo=([A-Za-z0-9]+)&infoTypeCd=([A-Z]+)/);
   const { company, title, body } = parseDetail(html);
   if (body.length < 200) return null;
+  // 제휴 포털 공고 중 일부는 조건표만 있고 직무내용·자격요건이 없다 — 본문 없음으로 돌려준다
+  const hasJd = /직무내용|자격\s*요건|지원\s*자격|우대\s*사항|주요\s*업무|담당\s*업무/.test(body) && body.length >= 1200;
   return makePosting({
     source: 'work24', source_type: 'aggregator', source_id: m ? `${m[2]}-${m[1]}` : url,
     company, title, url,
     deadline_raw: body.match(/~\s*\n?\s*(\d{4}\.\d{2}\.\d{2})/)?.[1] || body.match(/마감일\s*:?\s*(\d{4}-\d{2}-\d{2})/)?.[1],
-    career: parseCareer(body.match(/경력\n([^\n]+)/)?.[1]),
-    body,
+    career: parseCareer(body.match(/경력\n+(?:-\n+)?([^\n]+)/)?.[1]),
+    location: body.match(/(?:근무 예정지|지역)\n+(?:-\n+)?([^\n]+)/)?.[1] || null,
+    body: hasJd ? body : null,
   }, now);
 }

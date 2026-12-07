@@ -5,7 +5,7 @@
  *
  * 사용법:
  *   collect-jobs.mjs search --keywords "프로덕트 매니저,PM" [--sources all] [--career entry|experienced]
- *                           [--location seoul] [--limit 20] [--with-body] [--loose] [--out FILE]
+ *                           [--location seoul,gyeonggi] [--limit 20] [--with-body] [--loose] [--out FILE]
  *   collect-jobs.mjs watch  [--sources companies] [--keywords "..."]   # 지난 실행 이후 새로 뜬 공고만
  *   collect-jobs.mjs jd <공고 URL> [<URL>...]                           # 공고 본문(JD) 확보
  *   collect-jobs.mjs sources                                           # 지원 채널 목록
@@ -66,7 +66,16 @@ export async function collect({
   async function runOne(name) {
     const src = sources[name];
     try {
-      const raw = await src.search({ keywords, career, location, limit, now });
+      const locs = Array.isArray(location) ? location.filter(Boolean) : [location].filter(Boolean);
+      let raw;
+      if (src.meta.needsBrowser && locs.length > 1) {
+        // 브라우저 포털은 지역을 검색 조건으로 넘기므로 지역마다 한 번씩 조회해 합친다
+        const merged = new Map();
+        for (const loc of locs) for (const p of await src.search({ keywords, career, location: loc, limit, now })) merged.set(p.id, p);
+        raw = [...merged.values()];
+      } else {
+        raw = await src.search({ keywords, career, location: locs[0] || '', limit, now });
+      }
       const kept = raw
         // 서버 검색이 있어도 제목·태그로 한 번 더 거른다 — 고용24는 전문(全文) 매칭이고
         // 카카오는 고정 노출 공고를 검색어와 무관하게 끼워 넣는다. --loose 로 해제.
@@ -112,10 +121,10 @@ async function cmdSearch(flags, { watch }) {
   const keywords = String(flags.keywords === true ? '' : flags.keywords || '').split(',').map((s) => s.trim()).filter(Boolean);
   const { names, unknown } = resolveSources(flags.sources === true ? '' : flags.sources || (watch ? 'companies' : 'all'));
   const career = flags.career === true ? '' : (flags.career || '').toLowerCase();
-  const location = flags.location === true ? '' : (flags.location || '').toLowerCase();
+  const locations = String(flags.location === true ? '' : flags.location || '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
   if (unknown.length) return fail(`알 수 없는 채널: ${unknown.join(', ')} (사용 가능: ${Object.keys(SOURCES).join(', ')} / 그룹: ${Object.keys(GROUPS).join(', ')})`);
   if (career && !['entry', 'experienced'].includes(career)) return fail('--career 는 entry | experienced');
-  if (location && !LOCATION_KEYS.includes(location)) return fail(`--location 은 ${LOCATION_KEYS.join(' | ')}`);
+  if (locations.some((l) => !LOCATION_KEYS.includes(l))) return fail(`--location 은 ${LOCATION_KEYS.join(' | ')} (쉼표로 여러 개)`);
   if (!watch && keywords.length === 0) return fail('search 는 --keywords 가 필요합니다 (쉼표로 여러 개)');
   // 키워드 없이 포털을 돌리면 무의미한 전량 수집이 되므로 watch 무키워드는 기업 채널만 허용
   const noKeywordPortals = keywords.length === 0 ? names.filter((n) => SOURCES[n].meta.type !== 'company') : [];
@@ -123,10 +132,11 @@ async function cmdSearch(flags, { watch }) {
 
   const now = new Date();
   const limit = Math.max(1, parseInt(flags.limit, 10) || (watch ? 50 : 20));
-  const { postings, report } = await collect({ names, keywords, career, location, limit, loose: !!flags.loose, now });
+  const { postings, report } = await collect({ names, keywords, career, location: locations, limit, loose: !!flags.loose, now });
 
+  // is_new 는 열람 이력이 있을 때만 의미가 있다 — 이력 없는 search 에서는 null 로 둔다
   const seen = loadSeen();
-  markNew(postings, seen);
+  if (watch || seen) markNew(postings, seen);
   const result = watch ? postings.filter((p) => p.is_new) : postings;
   if (watch) {
     const next = seen || {};
@@ -140,7 +150,7 @@ async function cmdSearch(flags, { watch }) {
     today_kst: kstDateStr(now),
     mode: watch ? 'watch' : 'search',
     first_run: watch ? seen === null : undefined,
-    query: { keywords, career: career || null, location: location || null, sources: names, limit_per_source: limit },
+    query: { keywords, career: career || null, locations, sources: names, limit_per_source: limit },
     sources: report,
     total: result.length,
     postings: result.map((p) => {

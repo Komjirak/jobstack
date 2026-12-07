@@ -28,6 +28,10 @@ education:
     major: 경영학
     degree: 학사
     graduation: 2021-02
+    gpa: null                     # 문서에 있을 때만 (예: "3.8/4.5")
+
+projects: []                      # 경력 외 프로젝트 — {name, role, period, highlights[]}
+military: null                    # 병역 — 문서에 적혀 있을 때만 원문 그대로. 해당 여부를 추측하지 않는다
 
 experience:                       # 최신순
   - company: XX커머스
@@ -67,7 +71,8 @@ updated_at: 2026-12-07            # KST
 | 필드 | 쓰는 곳 |
 |---|---|
 | `target.role_keywords` | job-search·apply가 `collect-jobs.mjs --keywords`로 그대로 전달 |
-| `target.locations`, `career_track` | 수집기 `--location`, `--career` 필터 |
+| `target.locations` | 수집기 `--location` (쉼표로 여러 개) |
+| `career_track` | 수집기 `--career` — `new` → `entry`, `semi_experienced` → 옵션 생략(신입·경력 공고 모두), `experienced` → `experienced` |
 | `target.watch_companies` | `collect-jobs.mjs watch --sources` |
 | `dealbreakers` | 매칭 단계에서 위반 공고를 점수 산출 전에 제외 (`docs/matching-rubric.md`) |
 | `skills`, `experience`, `certifications`, `language` | 매칭 근거, 이력서 작성의 사실 창고 |
@@ -83,6 +88,7 @@ updated_at: 2026-12-07            # KST
 | `skills.languages` / `frameworks` / `databases` / `infra` | `skills.hard` |
 | `skills.tools` | `skills.tools` |
 | `education`가 단일 객체 | 원소 1개인 목록 |
-| `gaps`, `projects` 등 v2에 없는 키 | 삭제하지 않고 보존 |
+| `personal.military` | `military` |
+| `gaps` 등 v2에 없는 키 | 삭제하지 않고 보존 |
 
 `target.role_keywords`와 `dealbreakers`는 v1에 없으므로 비어 있으면 1회 질문해 채운다.

@@ -4,7 +4,7 @@ import { fetchJson, htmlToText, makePosting, parseCareer } from './common.mjs';
 const API = 'https://careers.kakao.com/public/api/job-list';
 const MAX_PAGES = 10;
 
-export const meta = { name: 'kakao', label: '카카오', type: 'company', serverSearch: true };
+export const meta = { name: 'kakao', label: '카카오', type: 'company', serverSearch: false };
 
 export function toPosting(j, now) {
   const body = [
@@ -42,19 +42,17 @@ async function listAll(keyword, opts) {
   return out;
 }
 
-export async function search({ keywords = [], now = new Date(), ...opts } = {}) {
-  // 서버 검색은 키워드 1개 단위 — 키워드별로 조회해 합친다(중복은 realId 로 제거).
-  const seen = new Map();
-  for (const kw of keywords.length ? keywords : ['']) {
-    for (const j of await listAll(kw, opts)) seen.set(j.realId, j);
-  }
-  return [...seen.values()].map((j) => toPosting(j, now));
+export async function search({ now = new Date(), fetchImpl, timeoutMs } = {}) {
+  // 서버 검색은 고정 노출 공고를 검색어와 무관하게 섞어 주므로 전량을 받아 호출측이 거른다.
+  return (await listAll('', { fetchImpl, timeoutMs })).map((j) => toPosting(j, now));
 }
 
-export function ownsUrl(url) { return /careers\.kakao\.com\/jobs\/P-\d+/.test(url); }
+// 공고 ID 접두사는 P-(카카오) 외에 S- 등 공동체별로 다르다
+const ID_RE = /careers\.kakao\.com\/jobs\/([A-Z]+-\d+)/;
+export function ownsUrl(url) { return ID_RE.test(url); }
 
 export async function detail(url, { now = new Date(), ...opts } = {}) {
-  const id = url.match(/P-\d+/)?.[0];
+  const id = url.match(ID_RE)?.[1];
   const hit = (await listAll('', opts)).find((j) => j.realId === id);
   return hit ? toPosting(hit, now) : null;
 }

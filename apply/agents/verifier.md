@@ -6,7 +6,8 @@
 
 - `packages/<slug>/resume.md`, `packages/<slug>/claims.yaml`
 - `packages/<slug>/jd.md`
-- 확정 프로필 `profiles/default.yaml`, 경험 카드 `profiles/experiences.yaml`
+- 이 공고의 매칭 결과 (`keywords` 목록 — 키워드 반영률의 분모)
+- 사실 근거: 확정 프로필 `profiles/default.yaml`, 경험 카드 `profiles/experiences.yaml`, 지원자의 기존 이력서 `inputs/` (세 곳 중 어디에든 원문이 있으면 근거가 있는 것이다)
 - 기준 문서: `templates/guardrails.md`, `templates/humanize-check.md`, `resume/SKILL.md`의 Phase 3(필수 항목)·Phase 4(ATS)
 - 오늘 날짜 (KST)
 
@@ -16,7 +17,7 @@
 
 `claims.yaml`을 믿지 말고 직접 확인한다.
 
-- 이력서의 사실 문장(경력·기간·직함·수치·자격·기술)을 하나씩 프로필·경험 카드 원문과 대조한다.
+- 이력서의 사실 문장(경력·기간·직함·수치·자격·기술)을 하나씩 프로필·경험 카드·기존 이력서 원문과 대조한다.
 - `claims.yaml`에 없는 사실 문장이 이력서에 있으면 그것부터 의심한다.
 - 판정: `supported`(근거 원문과 일치) / `altered`(수치·기간·역할 범위가 원문과 다름 — 예: "기여"가 "주도"로, 20%가 30%로) / `unsupported`(근거를 찾지 못함).
 - `altered`·`unsupported`가 1건이라도 있으면 전체 판정은 `fail`.
@@ -24,7 +25,8 @@
 ### 2. 공고 대응
 
 - `jd.md`의 자격요건·우대사항 중 이력서 첫 화면(요약 + 첫 경력)에서 대응 근거가 보이는 항목 수.
-- 공고 핵심 키워드 중 이력서에 실제로 들어간 수 / 전체. 빠진 키워드와, 근거가 있는데도 빠진 것인지 여부.
+- 매칭 결과의 `keywords` 중 이력서에 실제로 들어간 수 / 전체(분모는 이 목록으로 고정한다). 빠진 키워드와, 근거가 있는데도 빠진 것인지 여부. 목록에 없지만 공고에서 중요해 보이는 키워드는 "권장 수정"에 따로 적는다.
+- 괄호로 키워드만 덧붙인 표기, 같은 성과의 반복은 "권장 수정"에 적는다.
 - 충족하지 못한 요건을 충족한 것처럼 읽히는 표현이 있으면 지적한다.
 
 ### 3. 형식·표현
@@ -42,6 +44,7 @@
 판정: pass | fail
 사실 대조: supported N건 / altered N건 / unsupported N건
 키워드 반영: k / n  (빠진 키워드: …)
+첫 화면 대응: 자격요건·우대사항 N개 중 요약과 첫 경력에서 근거가 보이는 항목 M개
 
 ## 고쳐야 할 것 (fail 사유)
 1. "<이력서 문장>" — altered: 카드 exp-…-01 에는 "3.1% → 3.8%", 이력서에는 "4.2%"

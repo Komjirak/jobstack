@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import {
   parseDeadline, isExpired, matchesKeywords, dedupeKey, dedupePostings, makePosting,
-  parseCareer, careerMatches, locationMatches, htmlToText, sortPostings,
+  parseCareer, careerMatches, locationMatches, htmlToText, sortPostings, minYearsFromText,
 } from '../bin/sources/common.mjs';
 import { parseRows, toPosting as work24Posting, parseDetail } from '../bin/sources/work24.mjs';
 import { toPosting as kakaoPosting } from '../bin/sources/kakao.mjs';
@@ -86,6 +86,22 @@ await test('career/location 필터: 불명·미상은 통과', () => {
   assert.equal(locationMatches(mk({ location: '판교' }), 'gyeonggi'), true);
   assert.equal(locationMatches(mk({ location: '부산 해운대구' }), 'seoul'), false);
   assert.equal(locationMatches(mk({}), 'seoul'), true);
+});
+
+await test('본문 요구 연수로 경력 보완, 다중 지역, 태그 정리', () => {
+  assert.equal(minYearsFromText('5년 이상의 서버 개발 경험, 혹은 이에 준하는 역량'), 5);
+  assert.equal(minYearsFromText('최소 1년 이상의 실무 경험 / 경력 3년'), 1);
+  assert.equal(minYearsFromText('3+ years of experience'), 3);
+  assert.equal(minYearsFromText('2021년 설립, 4년제 대학 졸업'), null);
+  const p = mk({ title: 'Backend Engineer', body: '자격요건\n- 서버 개발 경력 5년 이상', tags: [undefined, 'Backend', null] });
+  assert.equal(p.career, 'experienced');
+  assert.equal(p.career_min, 5);
+  assert.deepEqual(p.tags, ['Backend']);
+  assert.equal(careerMatches(p, 'entry'), false);
+  assert.equal(mk({ title: 'x', career: 'any', body: '경력 3년 이상' }).career, 'any', '목록의 명시 표기가 우선');
+  assert.equal(locationMatches(mk({ location: '판교' }), ['seoul', 'gyeonggi']), true);
+  assert.equal(locationMatches(mk({ location: '부산' }), ['seoul', 'gyeonggi']), false);
+  assert.equal(locationMatches(mk({ location: '부산' }), []), true);
 });
 
 await test('htmlToText: 태그·엔티티 제거, 목록은 줄바꿈 유지', () => {
@@ -195,6 +211,7 @@ await test('레지스트리: 그룹 해석, URL → 소스', () => {
   assert.equal(sourceForUrl('https://www.wanted.co.kr/wd/123')[0], 'wanted');
   assert.equal(sourceForUrl('https://toss.im/career/job-detail?gh_jid=1')[0], 'toss');
   assert.equal(sourceForUrl('https://careers.kakao.com/jobs/P-14324')[0], 'kakao');
+  assert.equal(sourceForUrl('https://careers.kakao.com/jobs/S-4785')[0], 'kakao');
   assert.equal(sourceForUrl('https://example.com/'), null);
 });
 

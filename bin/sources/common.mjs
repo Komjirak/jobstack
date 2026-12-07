@@ -113,6 +113,20 @@ export function parseCareer(text) {
   return 'unknown';
 }
 
+/**
+ * 공고 본문에서 요구 경력 연수의 하한을 읽는다. "경력 3년 이상", "5년 이상의 서버 개발 경험",
+ * "최소 1년 이상의 실무 경험", "3+ years" 형태. 못 찾으면 null.
+ */
+export function minYearsFromText(text) {
+  const s = String(text ?? '');
+  const years = [];
+  for (const m of s.matchAll(/(\d{1,2})\s*년\s*(?:이상|차\s*이상|~|-|\+)/g)) years.push(+m[1]);
+  for (const m of s.matchAll(/경력\s*(\d{1,2})\s*년/g)) years.push(+m[1]);
+  for (const m of s.matchAll(/(\d{1,2})\s*\+?\s*years?/gi)) years.push(+m[1]);
+  const valid = years.filter((y) => y > 0 && y <= 30);
+  return valid.length ? Math.min(...valid) : null;
+}
+
 /** career 인수(entry|experienced)와 공고 경력 조건이 양립하는지. 불명·무관은 통과시킨다. */
 export function careerMatches(posting, wanted) {
   if (!wanted || posting.career === 'any' || posting.career === 'unknown') return true;
@@ -133,9 +147,10 @@ export const LOCATION_KEYS = Object.keys(LOCATION_ALIASES);
 
 /** location 인수와 근무지가 양립하는지. 근무지 미상인 공고는 통과시킨다(누락보다 과잉 노출이 낫다). */
 export function locationMatches(posting, wanted) {
-  if (!wanted || !posting.location) return true;
+  const list = (Array.isArray(wanted) ? wanted : [wanted]).filter(Boolean);
+  if (list.length === 0 || !posting.location) return true;
   const loc = posting.location.toLowerCase();
-  return (LOCATION_ALIASES[wanted] || [wanted]).some((a) => loc.includes(a));
+  return list.some((w) => (LOCATION_ALIASES[w] || [w]).some((a) => loc.includes(a)));
 }
 
 /**
@@ -180,6 +195,11 @@ export function makePosting(p, now = new Date()) {
     : parseDeadline(p.deadline_raw, now);
   const company = String(p.company ?? '').trim();
   const title = String(p.title ?? '').replace(/\s+/g, ' ').trim();
+  // 목록에 경력 표기가 없으면 본문의 요구 연수로 보완한다 ("5년 이상" 공고가 신입 검색에 섞이지 않게)
+  let career = p.career || 'unknown';
+  let careerMin = p.career_min ?? null;
+  if (careerMin === null && p.body) careerMin = minYearsFromText(p.body);
+  if (career === 'unknown' && careerMin !== null && careerMin >= 1) career = 'experienced';
   return {
     id: `${p.source}:${p.source_id}`,
     source: p.source,
@@ -190,13 +210,13 @@ export function makePosting(p, now = new Date()) {
     url: p.url,
     deadline: dl.deadline,
     deadline_type: dl.deadline_type,
-    career: p.career || 'unknown',
-    career_min: p.career_min ?? null,
+    career,
+    career_min: careerMin,
     career_max: p.career_max ?? null,
     location: p.location ? String(p.location).trim() : null,
     employment_type: p.employment_type || null,
     posted_at: p.posted_at || null,
-    tags: (p.tags || []).map((t) => String(t).trim()).filter(Boolean),
+    tags: (p.tags || []).filter((t) => t !== null && t !== undefined).map((t) => String(t).trim()).filter(Boolean),
     body: p.body ? String(p.body) : null,
     dedupe_key: dedupeKey(company, title),
     also_on: [],

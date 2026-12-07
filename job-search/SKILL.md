@@ -241,7 +241,8 @@ node "$_JS_COLLECTOR" search --keywords "프로덕트 매니저,Product Manager,
 | `--keywords` | 쉼표로 여러 개. **한/영 직함 변형을 함께** 넣습니다 — 기업 채용페이지는 "Product Owner" 같은 영문 직함이 많아 한글만 넣으면 누락됩니다. 영문 3자 이하 약어(PM·PO·QA)는 단어 경계로만 매칭됩니다. |
 | `--sources` | `all`(기본) / `portals` / `companies` / `light`(브라우저 불필요 채널만) / 채널명 나열(`kakao,naver,work24`) |
 | `--career` | `entry` / `experienced` / 생략 |
-| `--location` | `seoul` `gyeonggi` `busan` `incheon` `daejeon` `daegu` `gwangju` `remote` / 생략. 지역이 여럿이면 지역마다 한 번씩 실행합니다. |
+| `--location` | `seoul` `gyeonggi` `busan` `incheon` `daejeon` `daegu` `gwangju` `remote` / 생략. 여러 지역은 쉼표로 잇습니다(`seoul,gyeonggi`). |
+| `--with-body` | 본문이 있는 채널의 JD를 함께 출력합니다. 양이 많으므로 `--out <파일>`과 같이 씁니다. |
 | `--limit` | 채널당 최대 건수 (기본 20) |
 | `--loose` | 제목·태그 키워드 필터를 끕니다(결과가 너무 적을 때만) |
 
@@ -270,7 +271,9 @@ node "$_JS_COLLECTOR" search --keywords "프로덕트 매니저,Product Manager,
 node "$_JS_COLLECTOR" jd "<공고 URL>" ["<공고 URL>"...]
 ```
 
-`status: ok`면 `posting.body`가 공고 본문입니다. `unsupported`(사람인·잡코리아·점핏 등)는 WebFetch로 열고, `closed_or_missing`은 마감으로 처리합니다.
+`status: ok`면 `posting.body`가 공고 본문입니다. `unsupported`(사람인·잡코리아·점핏 등)는 WebFetch로 열고, `closed_or_missing`은 마감으로 처리합니다. `no_body`는 페이지에 조건표만 있고 자격요건이 없다는 뜻입니다(고용24가 전달한 제휴 공고에서 흔함) — `"회사명 공고제목"`으로 원 공고를 찾아 읽습니다.
+
+> **경력 필터의 한계**: `--career entry`는 경력 조건이 명시된 공고만 걸러 냅니다. 목록에 경력 표기가 없고 본문도 받지 못한 공고(`career: unknown`)는 통과하므로, 본문을 확보한 뒤 요구 연차를 다시 확인합니다.
 
 수집기가 종료 코드 2(전 채널 실패)이거나 `COLLECTOR=unavailable`이면 아래 1~5단계의 플랫폼별 경로로 진행합니다. 수집기가 정상 동작했으면 1~4단계를 다시 실행할 필요가 없습니다.
 
@@ -484,6 +487,7 @@ site:jobkorea.co.kr "{직무}" 채용
 Phase 2 검색이 끝나면 `detected` 이벤트 1줄을 `$_JS_STATE/analytics/skill-usage.jsonl`에 append합니다. `docs/telemetry-events.md` 규격의 메타 필드만 씁니다 — 검색값(직무·경력·지역)·수집건수·캐시 여부 같은 사용자 값이나 미정의 필드는 기록하지 않습니다(PII 금지·규격 이원화 방지). 검색 완료는 `mode:"search"`로만 구분합니다. (프리앰블 append 관례와 동일 — 실패해도 스킬 동작에 영향이 없어야 합니다.)
 
 ```bash
+_JS_STATE="${JOBSTACK_STATE_DIR:-$HOME/.jobstack}"  # Bash 호출마다 셸이 새로 뜨므로 다시 정의
 echo '{"skill":"job-search","ts":"'$(date -u +%Y-%m-%dT%H:%M:%SZ)'","pid":'$$',"event":"detected","phase":"phase-2","mode":"search"}' \
   >> "$_JS_STATE/analytics/skill-usage.jsonl" 2>/dev/null || true
 ```

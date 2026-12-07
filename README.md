@@ -152,7 +152,7 @@ flowchart LR
 
 ```bash
 # 검색 — 한/영 직함 변형을 함께 넣습니다
-node bin/collect-jobs.mjs search --keywords "프로덕트 매니저,Product Manager,PM,PO" --location seoul
+node bin/collect-jobs.mjs search --keywords "프로덕트 매니저,Product Manager,PM,PO" --location seoul,gyeonggi
 
 # 모니터링 — 지난 실행 이후 새로 뜬 공고만
 node bin/collect-jobs.mjs watch --sources naver,kakao,toss --keywords "PM,Product Owner"

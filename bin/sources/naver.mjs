@@ -3,9 +3,9 @@ import { fetchText, htmlToText, makePosting, parseCareer } from './common.mjs';
 
 const LIST = 'https://recruit.navercorp.com/rcrt/loadJobList.do';
 const PAGE = 10;
-const MAX_PAGES = 15;
+const MAX_PAGES = 40;
 
-export const meta = { name: 'naver', label: '네이버', type: 'company', serverSearch: true };
+export const meta = { name: 'naver', label: '네이버', type: 'company', serverSearch: false };
 
 export function toPosting(j, now) {
   return makePosting({
@@ -39,11 +39,10 @@ async function listAll(keyword, opts) {
   return out;
 }
 
-export async function search({ keywords = [], now = new Date(), ...opts } = {}) {
+export async function search({ now = new Date(), fetchImpl, timeoutMs } = {}) {
+  // 서버 검색어(sw)는 한글·영문 표기 차이로 누락이 커서 전량을 받아 호출측이 제목·태그로 거른다.
   const seen = new Map();
-  for (const kw of keywords.length ? keywords : ['']) {
-    for (const j of await listAll(kw, opts)) seen.set(j.annoId, j);
-  }
+  for (const j of await listAll('', { fetchImpl, timeoutMs })) seen.set(j.annoId, j);
   return [...seen.values()].map((j) => toPosting(j, now));
 }
 
