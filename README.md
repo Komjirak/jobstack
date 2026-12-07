@@ -119,49 +119,232 @@ jobstack-view 기업분석-삼성전자.md  # 스타일링된 HTML로 변환
 
 ## 지원 파이프라인 — `/apply`
 
-"나한테 맞는 공고 찾아서 이력서까지 써줘" 한 마디로 세 단계를 이어서 진행합니다. 단계마다 서브에이전트가 병렬로 일하고, 단계 사이에는 반드시 사용자 확인을 거칩니다.
+"나한테 맞는 공고 찾아서 이력서까지 써줘" 한 마디로 **나 분석 → 공고 발굴 → 맞춤 이력서** 세 단계를 이어서 진행합니다. 단계마다 역할이 다른 서브에이전트가 병렬로 일하고, 단계 사이에는 반드시 사용자 확인을 거칩니다.
+
+### 빠른 시작
+
+1. 이력서·경력기술서·포트폴리오 파일(PDF·DOCX·Markdown)이 있는 폴더에서 Claude Code를 엽니다. 파일이 없으면 최근 경력과 목표 직무를 몇 줄로 적어도 됩니다.
+2. `/apply`를 입력합니다.
+3. 세 번의 확인에 답합니다.
+
+| 확인 | 묻는 것 | 답한 뒤 일어나는 일 |
+|---|---|---|
+| ① 프로필·검색 계획 | 목표 직무와 검색 키워드, 지역·산업, 지원 제외 조건, 지켜볼 기업, 이력서의 공백 기간 | 프로필 저장, 공고 수집 시작 |
+| ② 공고 선택 | 점수순 추천 목록에서 이력서를 만들 공고 (최대 3건 권장) | 선택한 공고마다 이력서 작성·검수 |
+| ③ 최종본 | 이력서 본문, 키워드 반영률, `[확인 필요]` 항목 | `.docx` 파일 출력 |
+
+중간에 "여기서 마치기"를 고르면 그때까지의 프로필·추천 목록만 저장하고 끝납니다. 공고 탐색만 필요하면 `/job_search`, 이력서 첨삭만 필요하면 `/resume`을 쓰세요.
+
+### 멀티에이전트 구조
+
+오케스트레이터(`apply/SKILL.md`)는 직접 분석하거나 쓰지 않습니다. 에이전트에게 지시서와 입력·출력 파일 경로를 넘기고, 결과 파일을 합쳐 사용자에게 확인받습니다. 에이전트끼리는 대화가 아니라 **파일로만** 주고받습니다.
 
 ```mermaid
-flowchart LR
-    subgraph S1["1단계 · 나 분석"]
-      A1[사실 추출] & A2[경험 카드] & A3[시장 조사]
+flowchart TB
+    User(["사용자<br/>이력서 · 포트폴리오"]):::user --> Orc["오케스트레이터<br/>apply/SKILL.md"]:::orc
+
+    subgraph S1["1단계 · 나 분석 (병렬)"]
+      direction LR
+      PF["사실 추출<br/>profiler-facts"]:::agent
+      PE["경험 카드<br/>profiler-experience"]:::agent
+      PM["시장 조사<br/>profiler-market"]:::agent
     end
+
     subgraph S2["2단계 · 공고 발굴"]
-      B1[다채널 수집기] & B2[웹 검색 채널] --> B3["매처 ×N<br/>본문 확보 · 근거 채점"]
+      direction LR
+      COL["다채널 수집기<br/>collect-jobs.mjs"]:::tool
+      SW["웹 검색 채널<br/>scout-web"]:::agent
+      MT["매처 ×최대 4<br/>matcher<br/>8건씩 본문 확보 · 채점"]:::agent
+      COL --> MT
+      SW --> MT
     end
-    subgraph S3["3단계 · 맞춤 이력서"]
-      C1[테일러<br/>공고별 작성] --> C2[검수<br/>사실 대조]
+
+    subgraph S3["3단계 · 맞춤 이력서 (공고마다 병렬)"]
+      direction LR
+      TL["테일러<br/>tailor"]:::agent --> VF["검수<br/>verifier"]:::agent
+      VF -.->|"fail이면 1회 재작업"| TL
     end
-    S1 -->|"확인 ① 프로필·검색 계획"| S2 -->|"확인 ② 공고 선택"| S3 -->|"확인 ③ 최종본"| Out([.docx])
+
+    Orc --> S1
+    S1 --> C1{{"확인 ①<br/>프로필 · 검색 계획"}}:::gate
+    C1 --> S2
+    S2 --> C2{{"확인 ②<br/>공고 선택"}}:::gate
+    C2 --> S3
+    S3 --> C3{{"확인 ③<br/>최종본"}}:::gate
+    C3 --> Out(["이력서 .docx"]):::user
+
+    classDef user fill:#4CAF50,color:#fff,stroke:#388E3C
+    classDef orc fill:#37474F,color:#fff,stroke:#263238
+    classDef agent fill:#E3F2FD,stroke:#1976D2
+    classDef tool fill:#FFF3E0,stroke:#FF9800
+    classDef gate fill:#FCE4EC,stroke:#E91E63
 ```
 
-- **사실만 씁니다.** 이력서의 모든 문장은 프로필·경험 카드의 근거와 짝지어지고(`claims.yaml`), 작성자와 분리된 검수 에이전트가 문장 단위로 대조합니다. 근거 없는 문장은 빠지거나 `[확인 필요]`로 남습니다.
-- **점수에는 근거가 붙습니다.** 공고 본문을 확보한 경우에만 채점하고, 충족으로 센 요건마다 근거(프로필 필드·경험 카드)를 인용합니다 — `docs/matching-rubric.md`.
-- 산출물은 `~/.jobstack/pipeline/<실행 시각>/`에 단계별 파일로 남습니다.
+| 에이전트 | 지시서 (`apply/agents/`) | 하는 일 | 하지 않는 일 |
+|---|---|---|---|
+| 사실 추출 | `profiler-facts.md` | 문서에서 경력·학력·역량을 읽어 프로필 v2 초안 작성, 문서 내 불일치·공백 기간 기록 | 빈 값을 추측으로 채우기 |
+| 경험 카드 | `profiler-experience.md` | 경력을 문제·역할·행동·변화·수치 단계의 카드로 분해, 비어 있는 단계 표시 | 문서에 없는 수치 만들기 |
+| 시장 조사 | `profiler-market.md` | 목표 직무의 직함 변형(한/영)과 요구 역량 조사, 검색 키워드 제안 | 개인 정보를 검색어에 넣기 |
+| 웹 검색 채널 | `scout-web.md` | 수집기가 못 여는 채널(잡플래닛·쿠팡 등)에서 공고 탐색 | 열지 못한 페이지를 공고로 취급하기 (`unverified`로 분리) |
+| 매처 | `matcher.md` | 공고 본문 확보, 지원 제외 조건 확인, 요건별 근거 채점 | 본문 없이 제목만으로 점수 매기기 |
+| 테일러 | `tailor.md` | 공고에 맞춘 이력서와 문장별 근거표 작성 | 근거 없는 문장 쓰기, 키워드 나열 |
+| 검수 | `verifier.md` | 이력서 문장을 사실 근거와 대조, 키워드 반영률·형식 점검 | 테일러의 작성 의도 참고 (파일만 보고 독립 판정) |
+
+### 실행 순서와 파일 흐름
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as 사용자
+    participant O as 오케스트레이터
+    participant P as 프로파일러 ×3
+    participant C as 수집기 · 웹 검색
+    participant M as 매처 ×N
+    participant T as 테일러
+    participant V as 검수
+
+    U->>O: /apply + 이력서 파일
+    O->>P: inputs/
+    P-->>O: profile.draft.yaml · experience.draft.yaml · market.md
+    O->>U: 프로필 요약 카드
+    U-->>O: 확인 ① (직무 · 지역 · 제외 조건)
+    Note over O: profiles/default.yaml 저장<br/>search-plan.yaml 작성
+    O->>C: 키워드 · 지역 · 경력 조건
+    C-->>O: postings.json · web-postings.json
+    O->>M: matches/batch-N.input.json (8건씩)
+    M-->>O: matches/batch-N.yaml · packages/{slug}/jd.md
+    O->>U: shortlist.md (점수 · 근거 · 링크)
+    U-->>O: 확인 ② (공고 선택)
+    O->>U: 경험 보강 질문 (최대 6개)
+    O->>T: jd.md · 매칭 결과 · 프로필 · 경험 카드
+    T-->>V: resume.md · claims.yaml
+    V-->>O: review.md (pass / fail)
+    O->>U: 이력서 · 반영률 · 검수 요약
+    U-->>O: 확인 ③
+    O->>U: .docx
+```
+
+### 산출물
+
+실행할 때마다 `~/.jobstack/pipeline/<YYYYMMDD-HHMMSS>/`에 단계별 파일이 남습니다. 중간에 멈춰도 여기까지의 결과는 그대로 있습니다.
+
+| 파일 | 만든 주체 | 내용 |
+|---|---|---|
+| `inputs/` | 오케스트레이터 | 제출 문서 사본·추출 텍스트 |
+| `profile.draft.yaml` | 사실 추출 | 프로필 초안 + 불일치·공백 메모 |
+| `experience.draft.yaml` | 경험 카드 | 경험 카드 후보, 빈 단계 목록 |
+| `market.md` | 시장 조사 | 직함 변형·요구 역량·키워드 제안 |
+| `search-plan.yaml` | 오케스트레이터 | 확정된 키워드·채널·필터·제외 조건 |
+| `postings.json`, `web-postings.json` | 수집기, 웹 검색 | 표준 형식 공고 목록 |
+| `matches/batch-N.yaml` | 매처 | 공고별 점수·요건별 판정·근거 |
+| `shortlist.md` | 오케스트레이터 | 사용자에게 보인 추천 목록 |
+| `packages/<slug>/jd.md` | 매처 | 공고 본문 |
+| `packages/<slug>/resume.md`, `claims.yaml` | 테일러 | 맞춤 이력서, 문장 ↔ 근거 대응표 |
+| `packages/<slug>/review.md` | 검수 | 사실·키워드·형식 검수 결과 |
+
+오래 남는 상태는 따로 저장됩니다.
+
+| 위치 | 내용 |
+|---|---|
+| `~/.jobstack/profiles/default.yaml` | 확정 프로필 ([스키마 v2](docs/profile-schema.md)) — 다른 스킬도 이 파일을 읽습니다 |
+| `~/.jobstack/profiles/experiences.yaml` | 경험 카드 |
+| `~/.jobstack/job-cache/<slug>.yaml` | 점수가 난 공고 북마크 — `/resume`이 이어받습니다 |
+| `~/.jobstack/job-cache/seen.json` | `watch`가 이미 본 공고 기록 |
+
+### 매칭 점수 읽는 법
+
+기준 전문은 [`docs/matching-rubric.md`](docs/matching-rubric.md)에 있습니다.
+
+- **채점 전 관문** — 본문이 없으면 채점하지 않고(`insufficient`), 마감됐으면 뺍니다(`closed`). 지원 제외 조건과 충돌이 분명하면 `excluded`, 불분명하면 `needs_confirm`으로 따로 보입니다.
+- **배점 100점** — 필수 요건 40 · 우대 요건 20 · 경력 수준 20 · 도메인/기업 유형 10 · 근무 조건 10.
+- **등급** — 🟢 80점 이상 · 🟡 60~79점 · 🔴 59점 이하.
+- **근거 인용** — 충족으로 센 요건마다 프로필 필드나 경험 카드 ID가 붙습니다. 근거를 대지 못한 요건은 미충족입니다.
+- **점수가 말하지 않는 것** — 점수는 "공고 요건을 얼마나 충족하는가"만 봅니다. 경력에 비해 자리가 작은지(과잉 스펙)는 반영하지 않으므로, 시니어 경력자는 점수와 함께 공고의 직급·책임 범위를 직접 확인하세요.
+
+### 사실 무결성
+
+- 이력서의 모든 문장은 프로필·경험 카드·제출 문서의 근거와 짝지어집니다(`claims.yaml`).
+- 작성자와 분리된 검수 에이전트가 문장마다 `supported`(근거 일치) / `altered`(근거와 다르게 바뀜) / `unsupported`(근거 없음)를 판정합니다. `fail`이면 한 번 재작업하고, 그래도 남은 항목은 그대로 사용자에게 보입니다.
+- 확인되지 않은 값은 `[확인 필요]`로 남습니다. 이 표시가 남은 이력서는 제출용 파일로 변환되지 않고 "초안"으로만 제공됩니다.
+
+### 개인정보
+
+- 프로필·경험 카드·이력서는 모두 **내 컴퓨터의 `~/.jobstack/`에만** 저장됩니다. 저장 위치를 바꾸려면 `JOBSTACK_STATE_DIR` 환경변수를 지정하세요.
+- 공고 수집과 웹 검색에는 직무·지역 키워드만 보냅니다. 이름·연락처는 검색어에 넣지 않습니다.
+- 이 저장소를 포크해 쓸 때 이력서·산출물을 저장소 폴더 안에 두고 커밋하지 않도록 주의하세요.
+
+### 알려진 한계
+
+- **임원·리더급 공고** — CPO·Head of Product 같은 자리는 리멤버·링크드인·헤드헌팅·개별 기업 채용페이지에 주로 올라옵니다. 수집기가 이 채널을 직접 조회하지 못해, 찾은 링크는 "직접 확인 필요"로만 보입니다. 관심 공고의 본문을 붙여 넣으면 그 공고로 3단계를 진행할 수 있습니다.
+- **본문 없는 제휴 공고** — 고용24가 전달하는 사람인·잡코리아 제휴 공고는 조건표만 있는 경우가 있어, 원 공고를 열지 못하면 채점하지 않습니다.
+- **경력 연수 판독** — 채널이 연수를 주지 않으면 본문의 "N년 이상" 표기에서 읽습니다. "3년~10년 이상까지 다양"처럼 범위를 설명하는 문장은 잘못 읽을 수 있고, 이때는 매처가 본문 기준으로 다시 판단합니다.
+- **지원 제외 조건이 넓을 때** — "조직 관리 없는 포지션"처럼 공고에 명시되지 않는 조건은 대부분 "확인 필요"로 분류됩니다.
+- **봇 차단 사이트** — 잡플래닛·쿠팡은 자동 조회를 막으므로 우회하지 않고 웹 검색으로만 찾습니다.
 
 ## 채용 채널
 
-`bin/collect-jobs.mjs` 하나로 아래 채널을 한 번에 조회해 같은 형식(`docs/posting-schema.md`)으로 맞추고, 마감 지난 공고 제외·중복 제거까지 끝냅니다.
+`bin/collect-jobs.mjs` 하나로 아래 채널을 한 번에 조회해 같은 형식([`docs/posting-schema.md`](docs/posting-schema.md))으로 맞추고, 마감 지난 공고 제외·채널 간 중복 제거까지 끝냅니다.
 
-| 구분 | 채널 | 비고 |
+| 구분 | 채널 (`--sources` 이름) | 비고 |
 |------|------|------|
-| 공공 통합검색 | 고용24 | 원티드·사람인·잡코리아·인크루트 제휴 공고까지 마감일과 함께 조회. 브라우저 불필요 |
-| 채용 포털 | 원티드, 사람인, 잡코리아, 점핏 | Playwright 필요 (`bin/`에서 `npm install`) |
-| 기업 채용페이지 | 네이버, 카카오, 라인, 우아한형제들(배민), 토스, 당근 | 계열사 포함. 본문(JD)까지 조회. 브라우저 불필요 |
+| 공공 통합검색 | 고용24 (`work24`) | 원티드·사람인·잡코리아·인크루트 제휴 공고까지 마감일과 함께 조회. 브라우저 불필요 |
+| 채용 포털 | 원티드 (`wanted`), 사람인 (`saramin`), 잡코리아 (`jobkorea`), 점핏 (`jumpit`) | Playwright 필요 — 아래 "준비" 참고 |
+| 기업 채용페이지 | 네이버 (`naver`), 카카오 (`kakao`), 라인 (`line`), 우아한형제들 (`woowahan`), 토스 (`toss`), 당근 (`greenhouse`) | 계열사 포함. 브라우저 불필요 |
 | 웹 검색 경유 | 잡플래닛, 쿠팡, 그 외 기업 | 자동 조회를 막는 사이트 — 검색으로 찾고 페이지를 실제로 연 공고만 포함 |
+
+채널 묶음: `all`(전부) · `portals`(고용24 + 포털 4곳) · `companies`(기업 채용페이지) · `light`(브라우저 없이 되는 채널).
+
+### 준비
+
+- Node.js 22 (검증한 버전).
+- 포털 4곳(원티드·사람인·잡코리아·점핏)을 직접 검색하려면 Playwright를 설치합니다. 설치하지 않아도 나머지 채널은 그대로 동작하고, 해당 채널은 결과에서 "포함되지 않은 채널"로 표시됩니다.
+
+```bash
+cd bin && npm install
+```
+
+### 명령
 
 ```bash
 # 검색 — 한/영 직함 변형을 함께 넣습니다
 node bin/collect-jobs.mjs search --keywords "프로덕트 매니저,Product Manager,PM,PO" --location seoul,gyeonggi
+```
 
+```bash
 # 모니터링 — 지난 실행 이후 새로 뜬 공고만
 node bin/collect-jobs.mjs watch --sources naver,kakao,toss --keywords "PM,Product Owner"
+```
 
+```bash
 # 공고 본문(JD) 확보
 node bin/collect-jobs.mjs jd "https://careers.kakao.com/jobs/P-14402"
 ```
 
-Greenhouse 채용 보드를 쓰는 다른 기업은 `JOBSTACK_GREENHOUSE_BOARDS="보드토큰:회사명"`으로 추가할 수 있습니다. 새 채널 어댑터 작성법은 `docs/posting-schema.md` 참고.
+```bash
+# 지원 채널 목록
+node bin/collect-jobs.mjs sources
+```
+
+| 옵션 | 설명 |
+|---|---|
+| `--keywords "a,b"` | 제목·태그에 하나라도 들어 있으면 통과. 영문 3자 이하 약어(PM, PO)는 단어 단위로만 일치 |
+| `--sources` | 채널 이름 나열 또는 묶음(`all`, `portals`, `companies`, `light`) |
+| `--career entry\|experienced` | 신입/경력 필터. 생략하면 모두 |
+| `--location seoul,gyeonggi` | 지역 필터 (쉼표로 여러 개) |
+| `--limit 20` | 채널당 최대 건수 |
+| `--with-body` | 본문(JD)을 출력에 포함 |
+| `--loose` | 제목·태그 키워드 필터 해제 |
+| `--out FILE` | 결과를 파일로 저장 |
+
+종료 코드: `0` 정상 · `1` 사용법 오류 · `2` 전 채널 실패. 한 채널이 실패해도 나머지 결과는 그대로 나옵니다.
+
+Greenhouse 채용 보드를 쓰는 다른 기업은 환경변수로 추가할 수 있습니다.
+
+```bash
+JOBSTACK_GREENHOUSE_BOARDS="보드토큰:회사명,보드토큰2:회사명2" node bin/collect-jobs.mjs search --keywords "PM" --sources greenhouse
+```
+
+새 채널 어댑터는 `bin/sources/<채널>.mjs`에 `meta`·`search`(선택: `ownsUrl`·`detail`)를 작성하고 `bin/sources/index.mjs`에 등록한 뒤 `test/test-sources.mjs`에 회귀 테스트를 추가합니다. 자동 조회를 막는 사이트는 어댑터로 우회하지 않습니다.
 
 ---
 
@@ -316,25 +499,35 @@ flowchart LR
 
 [gstack](https://github.com/garrytan/gstack)의 아키텍처를 차용했습니다.
 
-- **100% Markdown 스킬** — 코드 없이 프롬프트만으로 동작
+- **Markdown 스킬** — 스킬은 프롬프트(`SKILL.md`)로 동작하고, 공고 수집만 Node 스크립트를 씁니다
 - **YAML 프론트매터** — 스킬 메타데이터 정의
 - **파일 기반 상태관리** — `~/.jobstack/`에 YAML/JSONL
 - **로컬 사용 기록** — 스킬 사용 이벤트가 `~/.jobstack/analytics/`에 로컬 파일로만 기록됩니다 (네트워크 전송 없음, 문서 내용·개인정보 미포함 — [규격](docs/telemetry-events.md))
-- **Zero 의존성** — bash만 있으면 설치/실행 가능
+- **가벼운 의존성** — 설치·대부분의 스킬은 bash만, 공고 수집은 Node.js 22 (포털 직접 검색은 Playwright)
 - **스킬 체이닝** — `benefits-from`으로 스킬 간 의존성 정의
 
 ```
 jobstack/
-├── auto/SKILL.md           # 자동 감지 (진입점)
-├── strategy/SKILL.md       # 전략 수립
-├── company-research/       # 기업분석
-├── resume/                 # 이력서
-├── cover-letter/           # 자소서
-├── mock-interview/         # 모의면접
-├── ...
-├── bin/jobstack-config     # 설정 관리
-├── templates/              # 공유 템플릿
-└── install.sh              # 설치 스크립트
+├── auto/SKILL.md            # 자동 감지 (진입점)
+├── strategy/SKILL.md        # 전략 수립
+├── apply/
+│   ├── SKILL.md             # 지원 파이프라인 오케스트레이터
+│   └── agents/*.md          # 서브에이전트 지시서 7종
+├── job-search/              # 채용정보 탐색 · 모니터링
+├── resume/ · cover-letter/ · mock-interview/ · ...
+├── bin/
+│   ├── collect-jobs.mjs     # 다채널 공고 수집기 (search · watch · jd · sources)
+│   ├── sources/*.mjs        # 채널 어댑터 + 공통 정규화
+│   ├── fetch-jobs.mjs       # 브라우저 기반 포털 조회 · 원티드 검증
+│   ├── jobstack-config      # 설정 관리
+│   └── jobstack-export      # Markdown → .docx
+├── docs/
+│   ├── profile-schema.md    # 프로필 v2 계약
+│   ├── posting-schema.md    # 표준 공고 계약
+│   └── matching-rubric.md   # 매칭 채점 기준
+├── templates/               # 공유 템플릿 (가드레일 · 보이스 등)
+├── test/                    # 회귀 테스트
+└── install.sh               # 설치 스크립트
 ```
 
 ---
