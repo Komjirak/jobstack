@@ -24,6 +24,11 @@
 - `strategy`·`auto` — 프로필을 v2 스키마로 병합 저장, `/apply` 라우팅 추가
 - README 설치 주소를 이 저장소로 정정
 
+### Removed
+- 끝난 작업의 계획·검토 문서(`docs/plans/`, `claudedocs/`), 클래스 홍보문(`docs/class-listing-final.*`),
+  옛 E2E 산출물(`docs/E2E-TEST-REPORT.md`, `docs/e2e-output/`)
+- 동작하지 않던 `bin/gen-skill-docs.sh`, `fetch-jobs.mjs`의 프로그래머스 분기(접속 차단으로 미사용)
+
 ### Known limits
 - 잡플래닛·쿠팡은 자동 조회를 막고 있어 수집기 어댑터가 없다(웹 검색 경유).
 - 고용24의 제휴 포털 공고는 상세가 요약뿐이라 자격요건은 원 공고에서 확인해야 한다.

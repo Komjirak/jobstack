@@ -313,7 +313,6 @@ site:coupang.jobs "{직무}"
 | 잡코리아 | ✅ Playwright (Tailwind 개편 대응) | ✅ MM/DD 마감일 | 대기업/공기업 공채 |
 | 사람인 | ✅ Playwright (스텔스 모드) | ✅ 날짜 파싱 | 봇 감지 우회 적용 |
 | 점핏 | ✅ Playwright | ✅ D-N 잔여일 | IT 직군 특화 |
-| 프로그래머스 | ❌ 접속 차단 | - | 제외 |
 
 #### 수집 파이프라인 — job-cache (TTL 2일)
 

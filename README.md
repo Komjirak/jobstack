@@ -302,20 +302,6 @@ flowchart LR
     style S7 fill:#F3E5F5,stroke:#9C27B0
 ```
 
-### 단계별 핵심 입출력
-
-| Step | 스킬 | 입력 | 핵심 출력 | 크기 |
-|------|------|------|----------|------|
-| 1 | `/auto` | 폴더 파일 3건 | [대시보드](docs/e2e-output/step1-auto-대시보드.md) — 감지 결과 + 체크리스트 | 2.6KB |
-| 2 | `/strategy` | 이력서 → 프로필 추출 | [프로필](docs/e2e-output/step2-strategy-프로필.yaml) + [로드맵](docs/e2e-output/step2-strategy-로드맵.md) | 8.5KB |
-| 3 | `/company_research` | 채용공고 + WebSearch | [네이버 기업분석](docs/e2e-output/step3-company-research-네이버.md) — 키워드 반영률 14% | 9.8KB |
-| 4 | `/resume` | 이력서 + 채용공고 | [이력서 첨삭](docs/e2e-output/step4-resume-첨삭결과.md) — 수치화 before/after 6건 | 13KB |
-| 5 | `/cover_letter` | 자소서 + 기업분석 | [자소서 5단계 첨삭](docs/e2e-output/step5-cover-letter-첨삭결과.md) — 진단 38점, 미끼 5개 | **25.6KB** |
-| 6 | `/review` | 이력서+자소서+채용공고 | [통합 점검](docs/e2e-output/step6-review-통합점검.md) — 면접 질문 32개 | 13.4KB |
-| 7 | `/mock_interview` | 자소서 미끼 + 프로필 | [인성면접 5문](docs/e2e-output/step7-mock-interview-인성면접.md) — 66/100점 | 18.5KB |
-| 8 | `tracker/` + `/retro` | 면접 결과 | [현황](docs/e2e-output/step8-tracker-현황.md) + [회고](docs/e2e-output/step8-retro-회고.md) | 11.5KB |
-| | | | **총 출력** | **103KB** |
-
 ### 자소서 변환 추적 (Before → After)
 
 **지원동기 원문**:
@@ -323,10 +309,6 @@ flowchart LR
 
 **결이요 적용 후**:
 > "플러스테크 인턴 기간에 Redis 캐싱을 적용해 주요 API 응답시간을 **350ms에서 15ms로 단축**한 경험이 있습니다...네이버 **Search Platform이 일 수억 건의 검색 요청을 MSA 기반으로 처리**한다는...네이버 검색 백엔드의 응답 속도와 안정성 개선에 **즉시 기여하겠습니다**"
-
-**전체 상세 리포트**: [docs/E2E-TEST-REPORT.md](docs/E2E-TEST-REPORT.md)
-
-> 각 단계의 실제 출력물 전문은 [docs/e2e-output/](docs/e2e-output/) 디렉토리에서 확인할 수 있습니다.
 
 ---
 
